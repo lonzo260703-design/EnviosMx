@@ -34,8 +34,16 @@ El archivo `render.yaml` crea la app web y la base de datos PostgreSQL (plan gra
 2. Render pedirá estas variables:
    - `ADMIN_CORREO` y `ADMIN_PASSWORD` (mínimo 12 caracteres): primer administrador.
    - `GEMINI_API_KEY`: key del asistente virtual.
-   - `MAIL_USERNAME` y `MAIL_PASSWORD`: correo para activaciones (opcional).
+   - `BREVO_API_KEY` y `MAIL_DEFAULT_SENDER`: correo para activar cuentas y recuperar contraseñas (ver abajo).
 3. Da clic en **Apply**. Al arrancar, la app crea sola las tablas, los datos iniciales y el administrador.
+
+### Correo con Brevo
+
+El plan gratuito de Render bloquea los puertos SMTP, así que en Render los correos salen por la API de Brevo (gratis, 300 al día):
+
+1. Crea una cuenta en brevo.com y verifica el correo remitente en **Senders, Domains & Dedicated IPs → Senders**.
+2. Crea una API key en **SMTP & API → API Keys**.
+3. En Render, en **Environment**, agrega `BREVO_API_KEY` y `MAIL_DEFAULT_SENDER` (el remitente verificado).
 
 > En el plan gratuito, la app se duerme tras 15 minutos sin uso (tarda ~1 minuto en despertar) y la base de datos vence a los 30 días.
 

@@ -1,11 +1,16 @@
 import os
+import html
+import json
 import smtplib
+import urllib.error
+import urllib.request
 import hashlib
 import hmac
 from email.message import EmailMessage
 from uuid import uuid4
 from dotenv import load_dotenv
 from flask import Flask, render_template, request
+from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text
 from functools import wraps
@@ -25,6 +30,8 @@ from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 load_dotenv()
 
 app = Flask(__name__)
+# Render usa un proxy: así los enlaces de los correos salen con https.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
 
 if not app.config["SECRET_KEY"]:
@@ -54,6 +61,9 @@ app.config["MAIL_DEFAULT_SENDER"] = os.getenv(
     "MAIL_DEFAULT_SENDER",
     app.config["MAIL_USERNAME"]
 )
+
+# Brevo: envío de correo por HTTPS (necesario en Render gratuito).
+app.config["BREVO_API_KEY"] = os.getenv("BREVO_API_KEY")
 
 db = SQLAlchemy(app)
 
@@ -89,11 +99,78 @@ def validar_token_cuenta(token, proposito):
     )
 
 
+def enviar_correo_brevo(destinatario, asunto, cuerpo):
+    """
+    Envía el correo con la API HTTPS de Brevo.
+    Se usa en Render, donde el plan gratuito bloquea los puertos SMTP.
+    """
+    remitente = app.config.get("MAIL_DEFAULT_SENDER")
+
+    if not remitente:
+        app.logger.error(
+            "Falta MAIL_DEFAULT_SENDER (correo remitente verificado en Brevo)."
+        )
+        return False
+
+    datos = {
+        "sender": {"name": "EnvíoMX", "email": remitente},
+        "to": [{"email": destinatario}],
+        "subject": asunto,
+        "textContent": cuerpo,
+        "htmlContent": (
+            "<div style=\"font-family:Arial,sans-serif;font-size:15px\">"
+            + html.escape(cuerpo).replace("\n", "<br>")
+            + "</div>"
+        )
+    }
+
+    solicitud = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(datos).encode("utf-8"),
+        headers={
+            "api-key": app.config["BREVO_API_KEY"],
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+        },
+        method="POST"
+    )
+
+    try:
+        with urllib.request.urlopen(solicitud, timeout=20):
+            pass
+
+        app.logger.info("Correo enviado con Brevo a %s.", destinatario)
+        return True
+
+    except urllib.error.HTTPError as error:
+        app.logger.error(
+            "Brevo rechazó el correo a %s: %s %s",
+            destinatario,
+            error.code,
+            error.read().decode("utf-8", errors="ignore")[:300]
+        )
+        return False
+
+    except Exception:
+        app.logger.exception(
+            "No fue posible conectar con Brevo para enviar a %s.", destinatario
+        )
+        return False
+
+
 def enviar_correo(destinatario, asunto, cuerpo):
     """
-    Envía un correo de texto mediante Gmail SMTP.
+    Envía un correo de texto.
+    Usa Brevo si existe BREVO_API_KEY; si no, usa SMTP (por ejemplo Gmail).
     Devuelve True si el envío fue correcto y False si ocurrió un error.
     """
+    if not destinatario or not asunto or cuerpo is None:
+        app.logger.error("No se puede enviar el correo: faltan datos del mensaje.")
+        return False
+
+    if app.config.get("BREVO_API_KEY"):
+        return enviar_correo_brevo(destinatario, asunto, cuerpo)
+
     servidor = app.config.get("MAIL_SERVER")
     puerto = app.config.get("MAIL_PORT")
     usuario = app.config.get("MAIL_USERNAME")
