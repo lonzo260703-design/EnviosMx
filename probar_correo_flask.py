@@ -11,9 +11,9 @@ with app.app_context():
             destinatario,
             "Prueba SMTP desde Flask - EnvíoMX",
             (
-                "Hola.\\n\\n"
+                "Hola.\n\n"
                 "Este correo confirma que Flask puede enviar mensajes "
-                "mediante la conexión SMTP de Gmail.\\n\\n"
+                "mediante la conexión SMTP de Gmail.\n\n"
                 "Integración SMTP de EnvíoMX."
             )
         )

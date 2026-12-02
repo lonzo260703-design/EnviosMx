@@ -1,3 +1,5 @@
+from getpass import getpass
+
 from app import app, db
 from sqlalchemy import text
 from werkzeug.security import generate_password_hash
@@ -8,17 +10,23 @@ usuarios_prueba = [
         "nombre": "Cliente de Prueba Jason",
         "correo": "jasonprueba1enviomx@gmail.com",
         "telefono": "6751011010",
-        "password": "EnvioMX0101",
         "rol": "cliente"
     },
     {
         "nombre": "Vendedor de Prueba Jason",
         "correo": "jasonpruebavendedor1enviomx@gmail.com",
         "telefono": "6181010101",
-        "password": "EnvioMX0101",
         "rol": "vendedor_especialista"
     }
 ]
+
+
+contrasena = getpass(
+    "Contraseña para los usuarios de prueba (mínimo 12 caracteres): "
+)
+
+if len(contrasena) < 12:
+    raise SystemExit("La contraseña debe tener al menos 12 caracteres.")
 
 
 with app.app_context():
@@ -59,7 +67,7 @@ with app.app_context():
 
         # Generar hash seguro de la contraseña.
         password_hash = generate_password_hash(
-            usuario["password"]
+            contrasena
         )
 
         # Insertar el usuario.

@@ -23,6 +23,11 @@ load_dotenv()
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
+
+if not app.config["SECRET_KEY"]:
+    raise RuntimeError(
+        "Falta SECRET_KEY en el archivo .env. Copia .env.example y complétalo."
+    )
 app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL")
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
@@ -415,6 +420,10 @@ def logout():
 
 @app.route("/prueba-db")
 def prueba_db():
+    # Ruta de diagnóstico: solo disponible en modo desarrollo.
+    if not app.debug:
+        return "No encontrado.", 404
+
     try:
         resultado = db.session.execute(
             text("SELECT DATABASE()")
@@ -1999,4 +2008,4 @@ def reporte_desempeno_vendedores():
     )
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.getenv("FLASK_DEBUG", "False") == "True")
