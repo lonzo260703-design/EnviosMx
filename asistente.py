@@ -168,9 +168,11 @@ def responder(pregunta, historial, servicios):
             f"Gemini respondió con error {error.code}: {detalle[:300]}"
         ) from error
 
-    except (urllib.error.URLError, TimeoutError) as error:
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        motivo = getattr(error, "reason", error)
         raise ErrorAsistente(
-            "No fue posible conectar con el asistente. Revisa tu conexión."
+            f"No fue posible conectar con Gemini ({modelo}): "
+            f"{type(motivo).__name__}: {motivo}"
         ) from error
 
     candidatos = datos.get("candidates") or []
