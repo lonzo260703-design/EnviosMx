@@ -14,7 +14,9 @@ from werkzeug.security import check_password_hash
 from werkzeug.security import generate_password_hash
 from io import BytesIO
 from datetime import datetime
-from flask import send_file
+from flask import send_file, jsonify
+import time
+import asistente
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
@@ -2006,6 +2008,68 @@ def reporte_desempeno_vendedores():
         "desempeno_vendedores.html",
         vendedores=vendedores
     )
+
+# ---------------------------------------------------------------
+# Asistente virtual (chat con Gemini)
+# ---------------------------------------------------------------
+
+LIMITE_MENSAJES_CHAT = 20
+VENTANA_CHAT_SEGUNDOS = 600
+
+
+@app.route("/asistente", methods=["POST"])
+def asistente_chat():
+    datos = request.get_json(silent=True) or {}
+    pregunta = str(datos.get("mensaje", "")).strip()
+
+    if not pregunta:
+        return jsonify(error="Escribe una pregunta."), 400
+
+    if len(pregunta) > asistente.MAX_CARACTERES_MENSAJE:
+        return jsonify(
+            error="Tu pregunta es muy larga. Resúmela un poco."
+        ), 400
+
+    # Límite sencillo por sesión para no agotar la cuota de Gemini.
+    ahora = time.time()
+    registros = [
+        marca for marca in session.get("chat_registros", [])
+        if ahora - marca < VENTANA_CHAT_SEGUNDOS
+    ]
+
+    if len(registros) >= LIMITE_MENSAJES_CHAT:
+        return jsonify(
+            error="Llegaste al límite de preguntas. Intenta en unos minutos."
+        ), 429
+
+    registros.append(ahora)
+    session["chat_registros"] = registros
+
+    servicios = db.session.execute(
+        text("""
+            SELECT nombre, descripcion,
+                   tiempo_estimado_dias, precio_base
+            FROM servicios
+            WHERE activo = TRUE
+            ORDER BY id_servicio
+        """)
+    ).mappings().all()
+
+    try:
+        respuesta = asistente.responder(
+            pregunta,
+            datos.get("historial", []),
+            servicios
+        )
+
+    except asistente.ErrorAsistente as error:
+        app.logger.error("Asistente: %s", error)
+        return jsonify(
+            error="El asistente no está disponible por ahora. Intenta más tarde."
+        ), 503
+
+    return jsonify(respuesta=respuesta)
+
 
 if __name__ == "__main__":
     app.run(debug=os.getenv("FLASK_DEBUG", "False") == "True")

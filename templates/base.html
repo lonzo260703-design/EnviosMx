@@ -65,5 +65,42 @@
         <a class="logo" href="{{ url_for('inicio') }}">Envío<span>MX</span></a>
         <p>Proyecto académico de Desarrollo Web · 2026</p>
     </footer>
+
+    <!-- Asistente virtual -->
+    <div class="asistente" id="asistente" data-url="{{ url_for('asistente_chat') }}">
+        <section class="asistente-ventana" aria-label="Asistente virtual">
+            <header class="asistente-encabezado">
+                <div>
+                    <strong>Asistente EnvíoMX</strong>
+                    <small>Dudas sobre tu envío</small>
+                </div>
+                <button type="button" id="asistente-cerrar" aria-label="Cerrar">&times;</button>
+            </header>
+
+            <div class="asistente-mensajes" id="asistente-mensajes">
+                <div class="asistente-mensaje bot">
+                    <p>¡Hola! Te ayudo con dudas sobre materiales, empaque y medidas de tu envío.</p>
+                </div>
+            </div>
+
+            <div class="asistente-sugerencias" id="asistente-sugerencias">
+                <button type="button">¿Qué materiales no puedo enviar?</button>
+                <button type="button">¿Cómo empaco algo frágil?</button>
+                <button type="button">¿Cómo mido mi paquete?</button>
+            </div>
+
+            <form class="asistente-formulario" id="asistente-formulario">
+                <input type="text" id="asistente-entrada" maxlength="500"
+                       placeholder="Escribe tu pregunta…" autocomplete="off">
+                <button type="submit" id="asistente-enviar" aria-label="Enviar">➤</button>
+            </form>
+        </section>
+
+        <button type="button" class="asistente-boton" id="asistente-boton" aria-label="Abrir asistente">
+            💬
+        </button>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/asistente.js') }}"></script>
 </body>
 </html>

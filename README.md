@@ -11,6 +11,7 @@ Sistema web para cotizar y gestionar envíos de paquetería, hecho con Flask y M
 - Historial de estados de cada cotización.
 - Panel administrativo con exportación a Excel y reporte de desempeño de vendedores.
 - Administración de usuarios.
+- Asistente virtual con IA (Google Gemini) para dudas de materiales, empaque y medidas.
 
 ## Roles
 
@@ -23,7 +24,7 @@ Sistema web para cotizar y gestionar envíos de paquetería, hecho con Flask y M
 
 ## Tecnologías
 
-Python · Flask · Flask-SQLAlchemy · MySQL (PyMySQL) · openpyxl · HTML/CSS (Jinja2)
+Python · Flask · Flask-SQLAlchemy · MySQL (PyMySQL) · openpyxl · Google Gemini API · HTML/CSS/JS (Jinja2)
 
 ## Instalación
 
@@ -47,7 +48,7 @@ Python · Flask · Flask-SQLAlchemy · MySQL (PyMySQL) · openpyxl · HTML/CSS (
    mysql -u root -p enviomx < database.sql
    ```
 
-4. Copia `.env.example` como `.env` y llena tus datos (clave secreta, conexión a MySQL y correo).
+4. Copia `.env.example` como `.env` y llena tus datos (clave secreta, conexión a MySQL, correo y `GEMINI_API_KEY` para el asistente).
 
 5. Crea un administrador:
    ```bash
@@ -74,9 +75,10 @@ Python · Flask · Flask-SQLAlchemy · MySQL (PyMySQL) · openpyxl · HTML/CSS (
 ```
 EnviosMx/
 ├── app.py               # Aplicación Flask (rutas y lógica)
+├── asistente.py         # Asistente virtual con Gemini
 ├── database.sql         # Estructura y datos iniciales de MySQL
 ├── templates/           # Vistas HTML
-├── static/css/          # Estilos
+├── static/              # Estilos (css/) y scripts (js/)
 ├── requirements.txt
 └── .env.example         # Variables de entorno de ejemplo
 ```
