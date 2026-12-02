@@ -8,6 +8,7 @@ La conexión se hace con la API REST de Gemini, sin librerías extra.
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -114,11 +115,67 @@ def limpiar_historial(historial):
     return mensajes
 
 
-def responder(pregunta, historial, servicios):
-    """Envía la conversación a Gemini y regresa el texto de la respuesta."""
+# Errores temporales de Gemini en los que conviene intentar con otro modelo.
+CODIGOS_REINTENTABLES = {404, 429, 500, 502, 503, 504}
+TIEMPO_MAXIMO_TOTAL = 45
 
-    api_key = os.getenv("GEMINI_API_KEY")
-    modelo = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+
+def obtener_modelos():
+    """Modelo principal seguido de los modelos de respaldo, sin repetir."""
+
+    principal = os.getenv("GEMINI_MODEL", "gemini-flash-latest").strip()
+    respaldo = os.getenv(
+        "GEMINI_MODELOS_RESPALDO",
+        "gemini-flash-lite-latest,gemini-2.5-flash"
+    )
+
+    modelos = []
+    for modelo in [principal] + respaldo.split(","):
+        modelo = modelo.strip()
+        if modelo and modelo not in modelos:
+            modelos.append(modelo)
+
+    return modelos
+
+
+def llamar_gemini(modelo, cuerpo, api_key, tiempo_limite):
+    """Hace una solicitud a un modelo. Regresa (datos, None) o (None, error)."""
+
+    solicitud = urllib.request.Request(
+        URL_GEMINI.format(modelo=modelo),
+        data=json.dumps(cuerpo).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key
+        },
+        method="POST"
+    )
+
+    try:
+        with urllib.request.urlopen(solicitud, timeout=tiempo_limite) as respuesta:
+            return json.loads(respuesta.read().decode("utf-8")), None
+
+    except urllib.error.HTTPError as error:
+        detalle = error.read().decode("utf-8", errors="ignore")
+        mensaje = f"{modelo}: error {error.code}: {' '.join(detalle.split())[:200]}"
+
+        if error.code in CODIGOS_REINTENTABLES:
+            return None, mensaje
+
+        raise ErrorAsistente(f"Gemini respondió con {mensaje}") from error
+
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        motivo = getattr(error, "reason", error)
+        return None, f"{modelo}: sin conexión ({type(motivo).__name__}: {motivo})"
+
+
+def responder(pregunta, historial, servicios):
+    """
+    Envía la conversación a Gemini y regresa el texto de la respuesta.
+    Si el modelo principal está saturado, intenta con los de respaldo.
+    """
+
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
 
     if not api_key:
         raise ErrorAsistente(
@@ -142,38 +199,30 @@ def responder(pregunta, historial, servicios):
         }
     }
 
-    solicitud = urllib.request.Request(
-        URL_GEMINI.format(modelo=modelo),
-        data=json.dumps(cuerpo).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": api_key
-        },
-        method="POST"
-    )
+    inicio = time.monotonic()
+    fallos = []
+    datos = None
 
-    try:
-        with urllib.request.urlopen(solicitud, timeout=30) as respuesta:
-            datos = json.loads(respuesta.read().decode("utf-8"))
+    for numero, modelo in enumerate(obtener_modelos()):
+        restante = TIEMPO_MAXIMO_TOTAL - (time.monotonic() - inicio)
 
-    except urllib.error.HTTPError as error:
-        detalle = error.read().decode("utf-8", errors="ignore")
+        if restante < 5:
+            break
 
-        if error.code == 429:
-            raise ErrorAsistente(
-                "El asistente recibió muchas preguntas. Intenta en un minuto."
-            ) from error
+        if numero > 0:
+            time.sleep(1)
 
+        datos, fallo = llamar_gemini(modelo, cuerpo, api_key, min(20, restante))
+
+        if datos is not None:
+            break
+
+        fallos.append(fallo)
+
+    if datos is None:
         raise ErrorAsistente(
-            f"Gemini respondió con error {error.code}: {detalle[:300]}"
-        ) from error
-
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        motivo = getattr(error, "reason", error)
-        raise ErrorAsistente(
-            f"No fue posible conectar con Gemini ({modelo}): "
-            f"{type(motivo).__name__}: {motivo}"
-        ) from error
+            "Ningún modelo de Gemini respondió. " + " | ".join(fallos)
+        )
 
     candidatos = datos.get("candidates") or []
 
