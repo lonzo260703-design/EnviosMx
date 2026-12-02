@@ -1,6 +1,6 @@
 # EnvíoMX
 
-Sistema web para cotizar y gestionar envíos de paquetería, hecho con Flask y MySQL.
+Sistema web para cotizar y gestionar envíos de paquetería, hecho con Flask y PostgreSQL. Listo para desplegar en Render.
 
 ## Funciones
 
@@ -24,9 +24,22 @@ Sistema web para cotizar y gestionar envíos de paquetería, hecho con Flask y M
 
 ## Tecnologías
 
-Python · Flask · Flask-SQLAlchemy · MySQL (PyMySQL) · openpyxl · Google Gemini API · HTML/CSS/JS (Jinja2)
+Python · Flask · Flask-SQLAlchemy · PostgreSQL (psycopg) · Gunicorn · openpyxl · Google Gemini API · HTML/CSS/JS (Jinja2)
 
-## Instalación
+## Despliegue en Render
+
+El archivo `render.yaml` crea la app web y la base de datos PostgreSQL (plan gratuito).
+
+1. En Render: **New → Blueprint** y selecciona este repositorio.
+2. Render pedirá estas variables:
+   - `ADMIN_CORREO` y `ADMIN_PASSWORD` (mínimo 12 caracteres): primer administrador.
+   - `GEMINI_API_KEY`: key del asistente virtual.
+   - `MAIL_USERNAME` y `MAIL_PASSWORD`: correo para activaciones (opcional).
+3. Da clic en **Apply**. Al arrancar, la app crea sola las tablas, los datos iniciales y el administrador.
+
+> En el plan gratuito, la app se duerme tras 15 minutos sin uso (tarda ~1 minuto en despertar) y la base de datos vence a los 30 días.
+
+## Instalación local
 
 1. Clona el repositorio:
    ```bash
@@ -42,30 +55,22 @@ Python · Flask · Flask-SQLAlchemy · MySQL (PyMySQL) · openpyxl · Google Gem
    pip install -r requirements.txt
    ```
 
-3. Crea la base de datos en MySQL e importa la estructura:
-   ```bash
-   mysql -u root -p -e "CREATE DATABASE enviomx"
-   mysql -u root -p enviomx < database.sql
-   ```
+3. Crea una base de datos vacía en PostgreSQL llamada `enviomx` (con pgAdmin o `createdb enviomx`).
 
-4. Copia `.env.example` como `.env` y llena tus datos (clave secreta, conexión a MySQL, correo y `GEMINI_API_KEY` para el asistente).
+4. Copia `.env.example` como `.env` y llena tus datos.
 
-5. Crea un administrador:
-   ```bash
-   python crear_administrador.py
-   ```
-
-6. Ejecuta la aplicación:
+5. Ejecuta la aplicación:
    ```bash
    python app.py
    ```
+   Las tablas y el administrador (`ADMIN_CORREO` / `ADMIN_PASSWORD`) se crean al iniciar.
    Abre http://127.0.0.1:5000
 
 ## Scripts auxiliares
 
 | Archivo | Uso |
 |---|---|
-| `crear_administrador.py` | Crea una cuenta de administrador |
+| `crear_administrador.py` | Crea otra cuenta de administrador |
 | `crear_usuarios_prueba.py` | Crea un cliente y un vendedor de prueba |
 | `probar_correo.py` | Prueba la conexión SMTP directamente |
 | `probar_correo_flask.py` | Prueba el envío de correo desde Flask |
@@ -76,7 +81,9 @@ Python · Flask · Flask-SQLAlchemy · MySQL (PyMySQL) · openpyxl · Google Gem
 EnviosMx/
 ├── app.py               # Aplicación Flask (rutas y lógica)
 ├── asistente.py         # Asistente virtual con Gemini
-├── database.sql         # Estructura y datos iniciales de MySQL
+├── base_datos.py        # Conexión e inicialización de PostgreSQL
+├── schema.sql           # Tablas y datos iniciales
+├── render.yaml          # Configuración de despliegue en Render
 ├── templates/           # Vistas HTML
 ├── static/              # Estilos (css/) y scripts (js/)
 ├── requirements.txt

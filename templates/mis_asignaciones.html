@@ -21,43 +21,42 @@
                     <th>Estado</th>
                     <th>Fecha</th>
                     <th>Detalle</th>
+                    <th>Acción</th>
                 </tr>
             </thead>
             <tbody>
                 {% for c in cotizaciones %}
                 <tr>
-                    <th>Acción</th>
-    <td>{{ cotizacion.folio }}</td>
-    <td>{{ cotizacion.cliente }}</td>
-    <td>{{ cotizacion.servicio }}</td>
-    <td>{{ cotizacion.estado }}</td>
-
-    <td>
-        {% if cotizacion.estado == "solicitada" %}
-            <form
-                method="POST"
-                action="{{ url_for(
-                    'enviar_cotizacion',
-                    id_cotizacion=cotizacion.id_cotizacion
-                ) }}"
-            >
-                <button type="submit">
-                    Marcar como enviada
-                </button>
-            </form>
-        {% else %}
-            —
-        {% endif %}
-    </td>
-
-    <td>
-        <a href="{{ url_for(
-            'detalle_cotizacion',
-            id_cotizacion=cotizacion.id_cotizacion
-        ) }}">
-            Ver detalle
-        </a>
-    </td>
+                    <td>{{ c.folio }}</td>
+                    <td>{{ c.cliente }}</td>
+                    <td>{{ c.servicio }}</td>
+                    <td>{{ c.estado }}</td>
+                    <td>{{ c.fecha_creacion }}</td>
+                    <td>
+                        <a href="{{ url_for(
+                            'detalle_cotizacion',
+                            id_cotizacion=c.id_cotizacion
+                        ) }}">
+                            Ver detalle
+                        </a>
+                    </td>
+                    <td>
+                        {% if c.estado == "solicitada" %}
+                            <form
+                                method="POST"
+                                action="{{ url_for(
+                                    'enviar_cotizacion',
+                                    id_cotizacion=c.id_cotizacion
+                                ) }}"
+                            >
+                                <button type="submit">
+                                    Marcar como enviada
+                                </button>
+                            </form>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

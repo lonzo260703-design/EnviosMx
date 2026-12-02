@@ -17,6 +17,7 @@ from datetime import datetime
 from flask import send_file, jsonify
 import time
 import asistente
+import base_datos
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
@@ -30,7 +31,15 @@ if not app.config["SECRET_KEY"]:
     raise RuntimeError(
         "Falta SECRET_KEY en el archivo .env. Copia .env.example y complétalo."
     )
-app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL")
+app.config["SQLALCHEMY_DATABASE_URI"] = base_datos.normalizar_url(
+    os.getenv("DATABASE_URL")
+)
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    # Revisa la conexión antes de usarla (Render cierra las inactivas).
+    "pool_pre_ping": True,
+    # Fechas con la hora del centro de México.
+    "connect_args": {"options": "-c timezone=America/Mexico_City"}
+}
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 # Configuración SMTP: los datos sensibles se obtienen desde .env.
@@ -47,6 +56,10 @@ app.config["MAIL_DEFAULT_SENDER"] = os.getenv(
 )
 
 db = SQLAlchemy(app)
+
+# Crea las tablas y datos iniciales si todavía no existen.
+with app.app_context():
+    base_datos.inicializar(db)
 
 
 def crear_token_cuenta(id_usuario, proposito, password_hash=None):
@@ -428,20 +441,20 @@ def prueba_db():
 
     try:
         resultado = db.session.execute(
-            text("SELECT DATABASE()")
+            text("SELECT current_database()")
         ).scalar_one()
 
         return (
-            "Conexion exitosa con MySQL. "
+            "Conexion exitosa con PostgreSQL. "
             f"Base de datos activa: {resultado}"
         )
 
     except Exception:
         db.session.rollback()
-        app.logger.exception("Error al conectar con MySQL")
+        app.logger.exception("Error al conectar con PostgreSQL")
 
         return (
-            "No se pudo conectar con MySQL. "
+            "No se pudo conectar con PostgreSQL. "
             "Revisa la terminal de Flask."
         ), 500
 
@@ -583,7 +596,7 @@ def cotizar():
                 if not rol_cliente:
                     error = (
                         "No se encontró el rol cliente. "
-                        "Verifica los datos iniciales de MySQL."
+                        "Verifica los datos iniciales de la base de datos."
                     )
 
                 else:
@@ -638,6 +651,7 @@ def cotizar():
                                             :telefono,
                                             'pendiente'
                                         )
+                                        RETURNING id_usuario
                                     """),
                                     {
                                         "id_rol": rol_cliente["id_rol"],
@@ -647,7 +661,7 @@ def cotizar():
                                     }
                                 )
 
-                                id_usuario = nuevo_usuario.lastrowid
+                                id_usuario = nuevo_usuario.scalar_one()
 
                             cliente = db.session.execute(
                                 text("""
@@ -678,6 +692,7 @@ def cotizar():
                                             :estado,
                                             :codigo_postal
                                         )
+                                        RETURNING id_cliente
                                     """),
                                     {
                                         "id_usuario": id_usuario,
@@ -688,7 +703,7 @@ def cotizar():
                                     }
                                 )
 
-                                id_cliente = nuevo_cliente.lastrowid
+                                id_cliente = nuevo_cliente.scalar_one()
 
                             folio = (
                                 "COT-" + uuid4().hex[:10].upper()
@@ -1184,10 +1199,10 @@ def decidir_cotizacion(id_cotizacion):
     # Actualizar únicamente la cotización validada.
     actualizacion = text("""
         UPDATE cotizaciones AS c
-        JOIN clientes AS cl
-            ON c.id_cliente = cl.id_cliente
-        SET c.estado = :decision
-        WHERE c.id_cotizacion = :id_cotizacion
+        SET estado = :decision
+        FROM clientes AS cl
+        WHERE c.id_cliente = cl.id_cliente
+          AND c.id_cotizacion = :id_cotizacion
           AND cl.id_usuario = :id_usuario
           AND c.estado = 'enviada'
     """)
@@ -1539,7 +1554,7 @@ def panel_administrativo():
         "vencida": 0
     }
 
-    # Agregar los resultados obtenidos de MySQL.
+    # Agregar los resultados obtenidos de la base de datos.
     for resultado in resultados_estados:
         cotizaciones_por_estado[resultado["estado"]] = (
             resultado["cantidad"]
@@ -1640,13 +1655,13 @@ def panel_administrativo():
 
     if fecha_inicio:
         consulta_recientes += """
-            AND DATE(c.fecha_creacion) >= :fecha_inicio
+            AND CAST(c.fecha_creacion AS DATE) >= CAST(:fecha_inicio AS DATE)
         """
         parametros_recientes["fecha_inicio"] = fecha_inicio
 
     if fecha_fin:
         consulta_recientes += """
-            AND DATE(c.fecha_creacion) <= :fecha_fin
+            AND CAST(c.fecha_creacion AS DATE) <= CAST(:fecha_fin AS DATE)
         """
         parametros_recientes["fecha_fin"] = fecha_fin
 
@@ -1669,14 +1684,12 @@ def panel_administrativo():
     # Cotizaciones registradas durante los últimos seis meses.
     consulta_mensual = text("""
         SELECT
-            DATE_FORMAT(fecha_creacion, '%Y-%m') AS mes,
+            TO_CHAR(fecha_creacion, 'YYYY-MM') AS mes,
             COUNT(*) AS cantidad
         FROM cotizaciones
-        WHERE fecha_creacion >= DATE_SUB(
-            DATE_FORMAT(CURDATE(), '%Y-%m-01'),
-            INTERVAL 5 MONTH
-        )
-        GROUP BY DATE_FORMAT(fecha_creacion, '%Y-%m')
+        WHERE fecha_creacion >= DATE_TRUNC('month', CURRENT_DATE)
+                                - INTERVAL '5 months'
+        GROUP BY TO_CHAR(fecha_creacion, 'YYYY-MM')
         ORDER BY mes ASC
     """)
 
@@ -1775,13 +1788,13 @@ def exportar_cotizaciones_excel():
 
     if fecha_inicio:
         consulta += """
-            AND DATE(c.fecha_creacion) >= :fecha_inicio
+            AND CAST(c.fecha_creacion AS DATE) >= CAST(:fecha_inicio AS DATE)
         """
         parametros["fecha_inicio"] = fecha_inicio
 
     if fecha_fin:
         consulta += """
-            AND DATE(c.fecha_creacion) <= :fecha_fin
+            AND CAST(c.fecha_creacion AS DATE) <= CAST(:fecha_fin AS DATE)
         """
         parametros["fecha_fin"] = fecha_fin
 

@@ -1,0 +1,40 @@
+# Despliegue de EnvíoMX en Render (Blueprint).
+# Crea la app web y la base de datos PostgreSQL gratuitas.
+
+services:
+  - type: web
+    name: enviosmx
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 2 --timeout 60
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: enviosmx-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: FLASK_DEBUG
+        value: "False"
+      # Primer administrador (se crea solo al arrancar si no existe ninguno).
+      - key: ADMIN_CORREO
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Asistente virtual
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
+      # Correo (opcional)
+      - key: MAIL_USERNAME
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+
+databases:
+  - name: enviosmx-db
+    plan: free
+    databaseName: enviomx
+    ipAllowList: []
